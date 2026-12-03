@@ -39,6 +39,50 @@ function say(text, slow) {
     speechSynthesis.speak(u);
   } catch (e) {}
 }
+/* ---------- hội thoại tuần ---------- */
+var HT = window.HT || [], T = null, stopTalk = false;
+function weekOpen(n) { return S.done.indexOf(n * 7) >= 0 || (n === 13 && S.done.indexOf(91) >= 0); }
+function weekDone(n) { return !!(S.ht && S.ht[n]); }
+function nextWeek() { for (var n = 1; n <= HT.length; n++) if (weekOpen(n) && !weekDone(n)) return n; return 0; }
+function sayLine(text, who, cb) {
+  if (!('speechSynthesis' in window)) { if (cb) setTimeout(cb, 600); return; }
+  try {
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; if (voice) u.voice = voice;
+    u.rate = S.rate; u.pitch = who === 'A' ? 0.85 : 1.15;
+    if (cb) { u.onend = cb; u.onerror = cb; }
+    speechSynthesis.speak(u);
+  } catch (e) { if (cb) cb(); }
+}
+function playAll(from) {
+  stopTalk = false; var d = HT[T.w - 1].d, i = from || 0;
+  (function next() {
+    if (stopTalk || i >= d.length) { markPlaying(-1); return; }
+    var line = d[i]; markPlaying(i);
+    var skip = T.role && line[0] === T.role;
+    if (skip) { markPlaying(i); setTimeout(function () { if (!stopTalk) { i++; next(); } }, 3500); return; }
+    sayLine(line[1], line[0], function () { setTimeout(function () { i++; next(); }, 350); });
+  })();
+}
+function markPlaying(i) {
+  document.querySelectorAll('.dl').forEach(function (e, k) { e.style.outline = k === i ? '3px solid var(--warm)' : 'none'; });
+}
+function vTalk() {
+  var w = T.w, h = HT[w - 1], r = T.role;
+  var s = '<div class="prog">Hội thoại tuần ' + w + '</div><h1>' + esc(h.t) + '</h1>' +
+    '<p class="mut">' + (r ? 'Anh đang đóng vai <b>' + r + '</b>. Dòng của anh bị che: hãy tự nói trước, rồi chạm vào dòng đó để kiểm tra. Máy sẽ đọc vai còn lại.' : 'Nghe cả đoạn, rồi chọn một vai để đóng thử.') + '</p>' +
+    '<div class="row"><button class="btn small" data-act="playall">▶ Nghe cả đoạn</button><button class="btn alt small" data-act="stoptalk">⏹ Dừng</button></div>' +
+    '<div class="row"><button class="btn alt small" data-act="role" data-r="A">Đóng vai A</button><button class="btn alt small" data-act="role" data-r="B">Đóng vai B</button><button class="btn alt small" data-act="role" data-r="">Xem lại cả hai</button></div>';
+  s += h.d.map(function (l, i) {
+    var mine = r && l[0] === r, shown = !mine || T.rev[i];
+    return '<div class="card dl" data-act="line" data-i="' + i + '" style="margin:8px 0;padding:12px 14px;' + (l[0] === 'A' ? '' : 'margin-left:22px;background:#f3fafb') + '">' +
+      '<b style="color:var(--teal)">' + l[0] + '</b> ' +
+      (shown ? '<span style="font-size:20px;font-weight:600">' + esc(l[1]) + '</span><div class="mut">' + esc(l[2]) + '</div>' :
+        '<span style="font-size:20px;color:var(--mut)">🎤 Lượt của anh · nghĩa: ' + esc(l[2]) + '<br><small>Chạm để xem đáp án</small></span>') + '</div>';
+  }).join('');
+  s += '<button class="btn warm" data-act="talkdone">' + (weekDone(w) ? '✓ Đã luyện xong (bấm để luyện lại)' : '✔ Tôi đã luyện xong đoạn này') + '</button>';
+  app.innerHTML = s;
+}
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function norm(s) { return s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 
@@ -98,7 +142,7 @@ function go(v) { view = v; L = null; R = null; render(); window.scrollTo(0, 0); 
 
 function render() {
   setTab(view);
-  var f = { home: vHome, review: vReview, path: vPath, stats: vStats, settings: vSettings, learn: vLearn, quiz: vQuiz }[view] || vHome;
+  var f = { home: vHome, review: vReview, path: vPath, stats: vStats, settings: vSettings, learn: vLearn, quiz: vQuiz, talk: vTalk }[view] || vHome;
   f();
 }
 
@@ -114,6 +158,9 @@ function vHome() {
          '<p class="mut">' + d.tu.map(function (t) { return esc(t.w); }).join(' · ') + '</p>' +
          '<button class="btn" data-act="learn" data-day="' + nd + '">▶ Bắt đầu học ' + d.tu.length + ' từ mới</button></div>';
   } else { h += '<div class="card center"><div class="big">🎉</div><h2>Anh đã hoàn thành cả 91 ngày!</h2><p>Hãy tiếp tục ôn tập để giữ vững kiến thức.</p></div>'; }
+  var nw = nextWeek();
+  if (nw) h += '<div class="card" style="border-color:var(--warm)"><div class="mut">Mới mở · Hội thoại tuần ' + nw + '</div><h2 style="margin-top:2px">' + esc(HT[nw - 1].t) + '</h2>' +
+    '<p class="mut">Một đoạn hội thoại ngắn dùng đúng những từ anh vừa học. Nghe, rồi đóng vai thử.</p><button class="btn warm" data-act="talk" data-w="' + nw + '">💬 Luyện hội thoại</button></div>';
   h += '<div class="card"><div class="mut">Ôn tập hôm nay</div><h2 style="margin-top:2px">' + (due ? due + ' từ cần ôn' : 'Chưa có từ cần ôn') + '</h2>' +
        '<p class="mut">' + (due ? 'Ôn đúng lúc sắp quên là cách nhớ lâu nhất. Mất khoảng ' + Math.max(2, Math.round(due * 0.4)) + ' phút.' : 'Học bài mới xong, các từ sẽ tự xếp lịch ôn lại.') + '</p>' +
        (due ? '<button class="btn warm" data-act="review">🔁 Ôn ngay</button>' : '') + '</div>';
@@ -251,7 +298,12 @@ function vPath() {
     var cls = S.done.indexOf(i) >= 0 ? 'done' : (i === nd ? 'next' : 'lock');
     h += '<button class="dbtn ' + cls + '" data-act="learn" data-day="' + i + '"' + (cls === 'lock' ? ' disabled' : '') + '>' + i + '</button>';
   }
-  h += '</div></div><div class="card"><b>Các chủ đề sắp tới</b>';
+  h += '</div></div><div class="card"><b>Hội thoại mỗi tuần</b><p class="mut">Mở khi anh học xong ngày thứ 7, 14, 21...</p>';
+  HT.forEach(function (x, k) {
+    var n = k + 1, op = weekOpen(n);
+    h += '<button class="opt" style="' + (op ? '' : 'opacity:.5') + '" ' + (op ? 'data-act="talk" data-w="' + n + '"' : 'disabled') + '>' + (op ? (weekDone(n) ? '✅ ' : '💬 ') : '🔒 ') + 'Tuần ' + n + ': ' + esc(x.t) + '</button>';
+  });
+  h += '</div><div class="card"><b>Các chủ đề sắp tới</b>';
   for (var k = nd || D.length; k < Math.min((nd || D.length) + 5, D.length + 1); k++) h += '<p>Ngày ' + k + ': ' + esc(D[k - 1].chuDe) + '</p>';
   app.innerHTML = h + '</div>';
 }
@@ -297,6 +349,16 @@ document.addEventListener('click', function (e) {
   else if (a === 'startreview') doReview(dueWords().slice(0, 20).map(function (w) { return BY[w]; }), true);
   else if (a === 'practice') doReview(shuffle(Object.keys(S.cards)).slice(0, 10).map(function (w) { return BY[w]; }), false);
   else if (a === 'speak') speak();
+  else if (a === 'talk') { T = { w: +b.dataset.w, role: '', rev: {} }; view = 'talk'; render(); window.scrollTo(0, 0); }
+  else if (a === 'playall') { playAll(0); }
+  else if (a === 'stoptalk') { stopTalk = true; try { speechSynthesis.cancel(); } catch (x) {} markPlaying(-1); }
+  else if (a === 'role') { stopTalk = true; try { speechSynthesis.cancel(); } catch (x) {} T.role = b.dataset.r; T.rev = {}; render(); }
+  else if (a === 'line') {
+    var i = +b.dataset.i, ln = HT[T.w - 1].d[i];
+    if (T.role && ln[0] === T.role && !T.rev[i]) { T.rev[i] = 1; var y = window.scrollY; render(); window.scrollTo(0, y); }
+    stopTalk = true; sayLine(ln[1], ln[0]);
+  }
+  else if (a === 'talkdone') { S.ht = S.ht || {}; if (!S.ht[T.w]) { S.ht[T.w] = 1; bump('r', 3); } save(); stopTalk = true; go('home'); }
   else if (a === 'export') {
     var code = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); $('#bk').value = code;
     try { navigator.clipboard.writeText(code).then(function () { $('#bk').placeholder = 'Đã sao chép'; }); } catch (x) {}
